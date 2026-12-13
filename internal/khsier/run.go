@@ -44,8 +44,24 @@ func (emitter *eventEmitter) status() int {
 	return 0
 }
 
+// exitUsage is the status for pre-start validation errors (interface spec C3).
+const exitUsage = 2
+
+// metaOutputStatus maps the write result of --help, --version or --describe to
+// an exit status. A downstream disconnect is a normal end, judged the same way
+// as for the stream, and writes no diagnostic; any other write error is
+// reported and exits 1 (interface spec C1).
+func metaOutputStatus(diagnostics io.Writer, what string, err error) int {
+	if err == nil || isBrokenPipe(err) {
+		return 0
+	}
+	reportDiagnostic(diagnostics, fmt.Errorf("%s: %w", what, err))
+	return 1
+}
+
 // Run executes khsier with the supplied arguments and streams. It returns the
-// process exit status without calling os.Exit.
+// process exit status without calling os.Exit. The process entry point must
+// call SubscribeSIGPIPE before Run.
 func Run(args []string, in io.Reader, out, events io.Writer) int {
 	return runWithEventsOpener(args, in, out, events, openEventsFD)
 }
@@ -54,27 +70,16 @@ func runWithEventsOpener(args []string, in io.Reader, out, events io.Writer, ope
 	opts, help, err := parseArgs(args)
 	if err != nil {
 		reportDiagnostic(events, err)
-		return 1
+		return exitUsage
 	}
 	if help {
-		printUsage(out)
-		return 0
+		return metaOutputStatus(events, "--help", printUsage(out))
 	}
 	if opts.showVersion {
-		printVersion(out)
-		return 0
+		return metaOutputStatus(events, "--version", printVersion(out))
 	}
-
 	if opts.showDescribe {
-		// The JSON is the result, so let stdout EPIPE return an error rather
-		// than terminating the process before its diagnostic and exit status.
-		stopBrokenPipe := configureBrokenPipe()
-		defer stopBrokenPipe()
-		if err := printDescription(out); err != nil {
-			reportDiagnostic(events, fmt.Errorf("--describe: %w", err))
-			return 1
-		}
-		return 0
+		return metaOutputStatus(events, "--describe", printDescription(out))
 	}
 
 	var dedicated io.WriteCloser
@@ -82,13 +87,10 @@ func runWithEventsOpener(args []string, in io.Reader, out, events io.Writer, ope
 		dedicated, err = openEvents(opts.eventsFD)
 		if err != nil {
 			reportDiagnostic(events, fmt.Errorf("--events-fd: %w", err))
-			return 1
+			return exitUsage
 		}
 		events = dedicated
 	}
-
-	stopBrokenPipe := configureBrokenPipe()
-	defer stopBrokenPipe()
 
 	emitter := &eventEmitter{out: events}
 	stdout := &outputWriter{Writer: out}

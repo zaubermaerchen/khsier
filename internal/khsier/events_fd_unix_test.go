@@ -157,7 +157,7 @@ func TestRunEventsFDUnusable(t *testing.T) {
 	for _, fd := range []int{int(readOnly.Fd()), int(directory.Fd()), 2147483647} {
 		input := newTimedReader(readStep{data: []byte("data")})
 		var output, diagnostics bytes.Buffer
-		if got := Run([]string{fmt.Sprintf("--events-fd=%d", fd)}, input, &output, &diagnostics); got != 1 {
+		if got := Run([]string{fmt.Sprintf("--events-fd=%d", fd)}, input, &output, &diagnostics); got != 2 {
 			t.Fatalf("status=%d fd=%d", got, fd)
 		}
 		if input.readCount() != 0 || output.Len() != 0 || !strings.HasPrefix(diagnostics.String(), "khsier: --events-fd:") {
@@ -225,8 +225,7 @@ func TestEventFDWriteEPIPE(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer events.Close()
-	stopBrokenPipe := configureBrokenPipe()
-	defer stopBrokenPipe()
+	SubscribeSIGPIPE()
 	if n, err := events.Write([]byte("event")); n != 0 || !errors.Is(err, unix.EPIPE) {
 		t.Fatalf("Write=(%d,%v), want (0,EPIPE)", n, err)
 	}

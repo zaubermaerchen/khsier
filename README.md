@@ -96,7 +96,7 @@ The selected descriptor receives only lifecycle JSONL. Human-readable startup
 diagnostics always go to stderr. Without `--events-fd`, stderr receives both
 lifecycle events and possible startup diagnostics, so it is not unconditionally
 JSONL. Invalid arguments or an unusable descriptor fail before reading stdin,
-with status 1 and a stderr diagnostic; events never fall back to stderr.
+with status 2 and a stderr diagnostic; events never fall back to stderr.
 
 Every event is one JSON object with exactly these fields:
 
@@ -128,9 +128,10 @@ a preceding `bos`.
 
 Signals and stdout write failures do not produce `eos`, because neither means
 that stdin EOF was observed. SIGINT, SIGTERM, and similar signals retain their
-normal process-termination behavior. Unix SIGPIPE is handled only so a
-downstream broken pipe can be observed as EPIPE and treated as a successful
-early termination; other stdout failures return status 1. If an event write
+normal process-termination behavior. On Unix, khsier subscribes to SIGPIPE
+first thing in `main` so that a broken pipe on stdout or stderr surfaces as
+EPIPE and a downstream disconnect is treated as a successful early
+termination; other stdout failures return status 1. If an event write
 fails, subsequent event writes are disabled, passthrough continues, and the
 final status is 1, even if stdout subsequently fails with EPIPE. Event writes
 are not retried and the destination does not change. No runtime diagnostic is
@@ -154,7 +155,16 @@ for `--describe` exit statuses.
 | downstream broken pipe, with no event-output failure | 0 |
 | input failure or stdout failure other than broken pipe | 1 |
 | event write or internal event descriptor close failure | 1 |
-| invalid arguments, unusable event FD, setup failure, or unsupported explicit option | 1 |
+| invalid arguments, unusable event FD, or `--events-fd` on an unsupported OS (before stdin is read) | 2 |
+
+`--help`, `--version`, and `--describe` return 0 on success and also when stdout
+is a closed pipe (a downstream disconnect, judged the same way as in stream
+mode, Windows included). Any other write error prints a diagnostic and returns
+1. `-h` and `--help` take precedence over every other argument, wherever they
+appear, and return 0.
+
+Pre-start errors write a diagnostic to stderr, never read stdin, and write
+nothing to stdout. Status 1 for them (khsier before v0.9.0) is now 2.
 
 ## Machine-readable description
 
@@ -165,7 +175,8 @@ khsier --describe
 This standalone mode writes one JSON object followed by a newline to stdout,
 describing the binary's static public contract and capabilities. It never
 reads stdin, forwards data, emits lifecycle events, or prepares an event FD.
-All other arguments, including a second `--describe`, are rejected.
+The exception is `-h` and `--help`, which take precedence and exit 0; all other
+arguments, including a second `--describe`, are rejected.
 
 The description includes options, event prerequisites, lifecycle record
 formats, ordering/backpressure semantics, output behavior, EOS limits, and
@@ -178,8 +189,9 @@ matches `--version`. Consumers ignore unknown fields and identify options and
 events by name. Ordering, whitespace, and exact explanatory wording are not
 contractual. See the [specification](docs/SPEC.md) (in Japanese), section 8, for field definitions and compatibility rules.
 
-Complete output returns status 0. Invalid arguments or stdout failures,
-including EPIPE and short writes, produce a stderr diagnostic and status 1.
+Complete output returns status 0, as does a downstream disconnect (EPIPE).
+Invalid arguments return status 2. Other stdout failures, including short
+writes, produce a stderr diagnostic and status 1.
 A failed output may leave incomplete JSON on stdout.
 
 ## Go library

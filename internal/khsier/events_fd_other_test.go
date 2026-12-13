@@ -13,7 +13,7 @@ import (
 func TestRunEventsFDUnsupported(t *testing.T) {
 	input := newTimedReader(readStep{data: []byte("data")})
 	var output, diagnostics bytes.Buffer
-	if got := Run([]string{"--events-fd=3"}, input, &output, &diagnostics); got != 1 {
+	if got := Run([]string{"--events-fd=3"}, input, &output, &diagnostics); got != 2 {
 		t.Fatalf("status=%d", got)
 	}
 	if input.readCount() != 0 || output.Len() != 0 || !strings.Contains(diagnostics.String(), "not supported on this OS") {

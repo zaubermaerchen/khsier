@@ -20,6 +20,13 @@ type options struct {
 }
 
 func parseArgs(args []string) (options, bool, error) {
+	// -h and --help win over every other argument, wherever they appear and
+	// whether or not the rest would parse (interface spec C1).
+	for _, arg := range args {
+		if arg == "-h" || arg == "--help" {
+			return options{}, true, nil
+		}
+	}
 	var opts options
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -34,11 +41,6 @@ func parseArgs(args []string) (options, bool, error) {
 				return options{}, false, fmt.Errorf("--version cannot be combined with other arguments")
 			}
 			return options{showVersion: true}, false, nil
-		case arg == "-h" || arg == "--help":
-			if len(args) != 1 {
-				return options{}, false, fmt.Errorf("%s cannot be combined with other arguments", arg)
-			}
-			return options{}, true, nil
 		case arg == "--events-fd" || strings.HasPrefix(arg, "--events-fd="):
 			if opts.eventsFDSet {
 				return options{}, false, fmt.Errorf("--events-fd specified more than once")
@@ -131,6 +133,17 @@ func parseEventsFD(value string) (int, error) {
 	return int(fd), nil
 }
 
-func printUsage(out io.Writer) {
-	_, _ = io.WriteString(out, "Usage: khsier [--idle DURATION] [--events-fd N]\n       khsier --version\n       khsier --describe\n")
+const usageText = `Usage: khsier [--idle DURATION] [--events-fd N]
+       khsier --help
+       khsier --version
+       khsier --describe
+
+Exit status:
+  0  stdin EOF, or downstream disconnect, with no event-output failure; also --help, --version, --describe
+  1  input failure, stdout failure other than a downstream disconnect, or event-output failure
+  2  invalid arguments, unusable --events-fd, or --events-fd on an unsupported OS
+`
+
+func printUsage(out io.Writer) error {
+	return writeChunk(out, []byte(usageText))
 }

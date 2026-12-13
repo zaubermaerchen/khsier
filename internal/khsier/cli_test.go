@@ -65,8 +65,10 @@ func TestRunHelpAndVersion(t *testing.T) {
 	if got := Run([]string{"--help"}, strings.NewReader("input"), &output, &diagnostics); got != 0 {
 		t.Fatalf("Run(--help) = %d, want 0", got)
 	}
-	if want := "Usage: khsier [--idle DURATION] [--events-fd N]\n       khsier --version\n       khsier --describe\n"; output.String() != want {
-		t.Fatalf("help = %q, want %q", output.String(), want)
+	for _, want := range []string{"Usage: khsier [--idle DURATION] [--events-fd N]\n", "       khsier --help\n", "       khsier --version\n", "       khsier --describe\n", "Exit status:\n", "\n  0  ", "\n  1  ", "\n  2  invalid arguments, unusable --events-fd"} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("help = %q, want it to contain %q", output.String(), want)
+		}
 	}
 	if diagnostics.Len() != 0 {
 		t.Fatalf("help diagnostics = %q, want empty", diagnostics.String())
@@ -90,23 +92,21 @@ func TestRunRejectsInvalidArgs(t *testing.T) {
 		{name: "unknown option", args: []string{"--unknown"}, want: "unknown option --unknown"},
 		{name: "positional argument", args: []string{"input"}, want: "unexpected positional argument input"},
 		{name: "missing idle", args: []string{"--idle"}, want: "missing value for --idle"},
-		{name: "option instead of idle", args: []string{"--idle", "--help"}, want: "missing value for --idle"},
+		{name: "option instead of idle", args: []string{"--idle", "--events-fd=3"}, want: "missing value for --idle"},
 		{name: "option instead of events fd", args: []string{"--events-fd", "--idle=1s"}, want: "missing value for --events-fd"},
 		{name: "empty idle", args: []string{"--idle="}, want: "empty duration for --idle"},
 		{name: "zero idle", args: []string{"--idle", "0s"}, want: "--idle must be greater than zero"},
 		{name: "negative idle", args: []string{"--idle", "-1s"}, want: "--idle must be greater than zero"},
 		{name: "malformed idle", args: []string{"--idle", "not-a-duration"}, want: `invalid duration for --idle: time: invalid duration "not-a-duration"`},
 		{name: "duplicate idle", args: []string{"--idle=1s", "--idle=2s"}, want: "--idle specified more than once"},
-		{name: "combined help", args: []string{"--help", "--idle=1s"}, want: "--help cannot be combined with other arguments"},
-		{name: "combined short help", args: []string{"-h", "input"}, want: "-h cannot be combined with other arguments"},
 		{name: "combined version", args: []string{"--version", "--idle=1s"}, want: "--version cannot be combined with other arguments"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			input := newTimedReader(readStep{data: []byte("input")})
 			var output, diagnostics strings.Builder
-			if got := Run(tt.args, input, &output, &diagnostics); got != 1 {
-				t.Fatalf("Run(%q) = %d, want 1", tt.args, got)
+			if got := Run(tt.args, input, &output, &diagnostics); got != 2 {
+				t.Fatalf("Run(%q) = %d, want 2", tt.args, got)
 			}
 			if got, want := diagnostics.String(), "khsier: "+tt.want+"\n"; got != want {
 				t.Fatalf("diagnostics = %q, want %q", got, want)
