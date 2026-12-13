@@ -188,7 +188,7 @@ jobs:
             printf '%s\n' "$package_name/LICENSE"
             printf '%s\n' "$package_name/README.md"
             printf '%s\n' "$package_name/docs/"
-            printf '%s\n' "$package_name/docs/khsier.md"
+            printf '%s\n' "$package_name/docs/SPEC.md"
             printf '%s\n' "$package_name/docs/releasing.md"
           } | sort > "$expected"
           if [[ "$TARGET_OS" == windows ]]; then

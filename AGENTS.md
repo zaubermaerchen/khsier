@@ -2,7 +2,7 @@
 
 ## Design constraints
 
-`khsier` は stdin を stdout に byte-for-byte で渡し、stream boundary を既定では stderr、`--events-fd` 指定時は専用 FD の JSONL で観測する小さなツールです。公開仕様は [README](README.md) と [khsier reference](docs/khsier.md) を正とします。
+`khsier` は stdin を stdout に byte-for-byte で渡し、stream boundary を既定では stderr、`--events-fd` 指定時は専用 FD の JSONL で観測する小さなツールです。公開仕様は [khsier の仕様](docs/SPEC.md) を正とし、README は英語の利用者向けの使い方と注意点を扱います。
 
 - stream mode の stdout は元のストリームを渡すデータパス専用とし、event や診断を混ぜません。`--describe` は独立した terminal mode として stdout に説明 JSON を出力し、stdin や lifecycle event 出力には触れません。
 - lifecycle event は既定では stderr、`--events-fd` 指定時は専用 FD の JSONL に同期出力します。起動時の診断は常に stderr に出すため、既定の stderr は無条件に JSONL 専用ではありません。stream 処理中の診断は追加しません。
