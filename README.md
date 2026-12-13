@@ -56,7 +56,7 @@ producer | khsier --idle 250ms 2>events.jsonl | consumer
 ```
 
 The consumer receives the original bytes, while `events.jsonl` records stream boundaries
-and idle/resume transitions. See the [reference](docs/khsier.md) for precise semantics.
+and idle/resume transitions. See the [specification](docs/SPEC.md) (in Japanese) for precise semantics.
 
 ## Usage
 
@@ -176,8 +176,7 @@ a minimum of 3 without advertising a maximum; startup validation still applies.
 `schema_version` starts at 1 and is independent of `tool.version`, which
 matches `--version`. Consumers ignore unknown fields and identify options and
 events by name. Ordering, whitespace, and exact explanatory wording are not
-contractual. See the [description reference](docs/khsier.md#machine-readable-description)
-for field definitions and compatibility rules.
+contractual. See the [specification](docs/SPEC.md) (in Japanese), section 8, for field definitions and compatibility rules.
 
 Complete output returns status 0. Invalid arguments or stdout failures,
 including EPIPE and short writes, produce a stderr diagnostic and status 1.
@@ -203,7 +202,7 @@ Import `github.com/zaubermaerchen/khsier` and `time`. `Event` contains `Kind`
 BOS/EOS. A negative `Idle` fails before any copying or event notification.
 `Observe` never closes either stream and returns read/write errors, including
 broken pipes and short writes. The CLI retains its own JSONL and exit-status
-handling. See the [library reference](docs/khsier.md#go-library) for details.
+handling. See the [specification](docs/SPEC.md) (in Japanese), section 11, for details.
 
 ## Related pipeline tools
 
