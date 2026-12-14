@@ -131,3 +131,44 @@ jobs:
           for pkg in $pkgs; do
             go test -c -o "$RUNNER_TEMP/cross-build-tests/$(echo "$pkg" | tr / _).test" "$pkg"
           done
+
+  cross-build-ios:
+    name: Cross-build (ios/arm64)
+    # ios/arm64 requires external (cgo) linking, so it needs the iOS SDK from
+    # Xcode on a macOS runner; CGO_ENABLED=0 cannot build it.
+    runs-on: macos-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Configure the iOS toolchain
+        run: |
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang=$(xcrun --sdk iphoneos --find clang)
+          {
+            echo "GOOS=ios"
+            echo "GOARCH=arm64"
+            echo "CGO_ENABLED=1"
+            echo "CC=$clang -isysroot $sdk -arch arm64 -miphoneos-version-min=12.0"
+          } >> "$GITHUB_ENV"
+      - name: Vet
+        run: go vet ./...
+      - name: Build binary
+        run: |
+          mkdir -p "$RUNNER_TEMP/cross-build-bin"
+          go build -o "$RUNNER_TEMP/cross-build-bin/khsier" ./cmd/khsier
+      - name: Compile tests
+        run: |
+          pkgs=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...)
+          test -n "$pkgs"
+          mkdir -p "$RUNNER_TEMP/cross-build-tests"
+          for pkg in $pkgs; do
+            go test -c -o "$RUNNER_TEMP/cross-build-tests/$(echo "$pkg" | tr / _).test" "$pkg"
+          done
