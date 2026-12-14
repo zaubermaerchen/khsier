@@ -19,6 +19,9 @@ import (
 func TestWriteDiagnosticSynctestWaitsExactlyTwoHundredMilliseconds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
+		// synctest.Test waits for every goroutine in the bubble, so release
+		// the abandoned write on every return, including a failed check.
+		defer close(release)
 		entered := make(chan struct{}, 1)
 		w := writerFunc(func(p []byte) (int, error) {
 			entered <- struct{}{}
@@ -39,9 +42,5 @@ func TestWriteDiagnosticSynctestWaitsExactlyTwoHundredMilliseconds(t *testing.T)
 		default:
 			t.Fatal("writer was not entered")
 		}
-
-		// synctest.Test waits for every goroutine in the bubble, so release
-		// the abandoned write before returning.
-		close(release)
 	})
 }
