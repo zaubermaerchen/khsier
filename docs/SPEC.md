@@ -157,7 +157,7 @@ khsier --describe
 - 単独で指定された場合に、1つのコンパクトな JSON オブジェクトと改行を標準出力に書く。標準入力を読まず、イベントを書かず、`--events-fd` を準備しない。
 - **【v0.9.0】** `schema_version` を 2 に上げる。`name`（`"khsier"`）と `version`（`--version` と同じ値）をトップレベルに置き、v0.8.0 の `tool: {name, version}` はやめる（共通仕様 C2、付録B.2）。
 - トップレベルのフィールド: `schema_version`、`name`、`version`、`options`、`events`、`event_record`、`stream`、`event_output`、`eos`、`exit_status`、**【v0.9.0】** `capabilities`。
-- `options`、`events`、`event_record`、`stream`、`eos` の内容は v0.8.0 と同じとする。`event_output` には **【v0.9.0】** `profile: "backpressure"` を加える。`exit_status` は §9 の終了コードに合わせる。
+- `options`、`events`、`event_record`、`stream`、`eos` の内容は v0.8.0 と同じとする。ただし **【v0.9.0】** `options` の `--help` は、他の引数に関わらず最優先する（§3.2）ので `standalone` を載せず、代わりに `priority: "highest"` を載せる（`--version` と `--describe` は `standalone: true` のまま）。`event_output` には **【v0.9.0】** `profile: "backpressure"` を加える。`exit_status` は §9 の終了コードに合わせる。
 - **【v0.9.0】** `capabilities`: 実行環境で使える機能だけを載せる。`--events-fd` に対応する OS では `{"events_fd": {"profile": "backpressure"}}`、それ以外の OS では空のオブジェクト（§12.2 Q-7）。`options` の `--events-fd` は、すべての OS で載せ、`supported` で対応の有無を示す（v0.8.0 と同じ）。
 - `interface_version` は共通仕様 v1 の確定まで出力しない。
 - 互換性: 既存のフィールドの削除、型の変更、意味の互換性のない変更は、`schema_version` を上げる。フィールド、オプション、イベントの追加は同じ `schema_version` のまま行える。読み手は知らないフィールドを無視し、オプションとイベントを名前で識別する。キーの順序、配列の順序、空白、説明文の文言は契約に含まない。
