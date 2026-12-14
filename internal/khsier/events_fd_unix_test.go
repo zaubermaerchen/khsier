@@ -55,9 +55,10 @@ func TestRunEventsFDRealOutputs(t *testing.T) {
 			if got := configurableStatusFlags(fdFlags(t, fd, unix.F_GETFL)); got != flags {
 				t.Fatalf("status flags=%x want=%x", got, flags)
 			}
-			if got := fdFlags(t, fd, unix.F_GETFD); got != descriptorFlags {
+			if got := descriptorFlagsWithoutCloexec(fdFlags(t, fd, unix.F_GETFD)); got != descriptorFlagsWithoutCloexec(descriptorFlags) {
 				t.Fatalf("descriptor flags=%x want=%x", got, descriptorFlags)
 			}
+			assertCloexec(t, fd, true)
 			after, err := file.Stat()
 			if err != nil || after.Mode() != info.Mode() {
 				t.Fatalf("mode/open changed: %v", err)
@@ -112,9 +113,10 @@ func TestEventsFDDuplicateOwnershipAndFlags(t *testing.T) {
 		})
 		// Setup itself must preserve the full F_GETFL word, including any
 		// kernel history bits, and every original descriptor flag.
-		if fdFlags(t, fd, unix.F_GETFL) != flags || fdFlags(t, fd, unix.F_GETFD) != originalFDFlags {
+		if fdFlags(t, fd, unix.F_GETFL) != flags || descriptorFlagsWithoutCloexec(fdFlags(t, fd, unix.F_GETFD)) != descriptorFlagsWithoutCloexec(originalFDFlags) {
 			t.Fatal("setup changed original flags")
 		}
+		assertCloexec(t, fd, true)
 		owned := int(events.(eventFD))
 		if owned == fd {
 			t.Fatal("borrowed descriptor was not duplicated")
@@ -133,7 +135,7 @@ func TestEventsFDDuplicateOwnershipAndFlags(t *testing.T) {
 		if _, err := unix.FcntlInt(uintptr(owned), unix.F_GETFD, 0); !errors.Is(err, unix.EBADF) {
 			t.Fatalf("duplicate remains open: %v", err)
 		}
-		if configurableStatusFlags(fdFlags(t, fd, unix.F_GETFL)) != configurableStatusFlags(flags) || fdFlags(t, fd, unix.F_GETFD) != originalFDFlags {
+		if configurableStatusFlags(fdFlags(t, fd, unix.F_GETFL)) != configurableStatusFlags(flags) || descriptorFlagsWithoutCloexec(fdFlags(t, fd, unix.F_GETFD)) != descriptorFlagsWithoutCloexec(originalFDFlags) {
 			t.Fatal("original flags changed")
 		}
 	}
@@ -286,9 +288,10 @@ func TestRunEventsFDFullNonblockingPipe(t *testing.T) {
 	if !drained || !bytes.Equal(output.Bytes(), data) || diagnostics.Len() != 0 {
 		t.Fatalf("drained=%v stdout=%x stderr=%q", drained, output.Bytes(), diagnostics.Bytes())
 	}
-	if fdFlags(t, fd, unix.F_GETFL) != flags || fdFlags(t, fd, unix.F_GETFD) != descriptorFlags {
+	if fdFlags(t, fd, unix.F_GETFL) != flags || descriptorFlagsWithoutCloexec(fdFlags(t, fd, unix.F_GETFD)) != descriptorFlagsWithoutCloexec(descriptorFlags) {
 		t.Fatal("event failure changed original flags")
 	}
+	assertCloexec(t, fd, true)
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -315,6 +318,17 @@ func fdFlags(t *testing.T, fd, command int) int {
 // Any successful write sets it on the shared open-file description. Compare
 // every configuration bit, while testing the intrinsic history change below.
 const darwinWasWritten = 0x00010000
+
+// descriptorFlagsWithoutCloexec drops FD_CLOEXEC, the one descriptor flag
+// khsier sets on the caller's descriptor number (shared spec C7, G5).
+func descriptorFlagsWithoutCloexec(flags int) int { return flags &^ unix.FD_CLOEXEC }
+
+func assertCloexec(t *testing.T, fd int, want bool) {
+	t.Helper()
+	if got := fdFlags(t, fd, unix.F_GETFD)&unix.FD_CLOEXEC != 0; got != want {
+		t.Fatalf("fd %d close-on-exec = %v, want %v", fd, got, want)
+	}
+}
 
 func configurableStatusFlags(flags int) int {
 	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
@@ -360,5 +374,57 @@ func TestDarwinWriteMaySetKernelHistoryFlag(t *testing.T) {
 				t.Fatal("direct write changed descriptor flags")
 			}
 		})
+	}
+}
+
+func TestEventsFDSetsCloexecOnCallerDescriptor(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	fd := int(writer.Fd())
+	if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, 0); err != nil {
+		t.Fatal(err)
+	}
+	assertCloexec(t, fd, false)
+	events, err := openEventsFD(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer events.Close()
+	assertCloexec(t, fd, true)
+	assertCloexec(t, int(events.(eventFD)), true)
+}
+
+func TestEventsFDRejectedDescriptorKeepsInheritance(t *testing.T) {
+	path := t.TempDir() + "/events"
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	readOnly, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer readOnly.Close()
+	directory, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer directory.Close()
+	for _, file := range []*os.File{readOnly, directory} {
+		fd := int(file.Fd())
+		if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETFD, 0); err != nil {
+			t.Fatal(err)
+		}
+		before := fdFlags(t, fd, unix.F_GETFD)
+		if _, err := openEventsFD(fd); err == nil {
+			t.Fatalf("fd %d (%s) was accepted", fd, file.Name())
+		}
+		if got := fdFlags(t, fd, unix.F_GETFD); got != before {
+			t.Fatalf("rejected fd %d descriptor flags=%x want=%x", fd, got, before)
+		}
+		assertCloexec(t, fd, false)
 	}
 }

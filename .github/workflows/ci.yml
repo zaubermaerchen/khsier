@@ -65,3 +65,110 @@ jobs:
           cache: false
       - name: Synctest tests
         run: go test -race -v -run Synctest ./...
+
+  # Cross-builds every OS that SPEC §2 lists as supporting --events-fd, so a
+  # build or vet failure there is caught without a runner for each OS. The
+  # test binaries are compiled into a temporary directory and not run. ios is
+  # not included because the Go toolchain cannot target it without cgo and an
+  # Apple SDK.
+  cross-build:
+    name: Cross-build (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: aix
+            goarch: ppc64
+          - goos: android
+            goarch: arm64
+          - goos: darwin
+            goarch: arm64
+          - goos: dragonfly
+            goarch: amd64
+          - goos: freebsd
+            goarch: amd64
+          - goos: illumos
+            goarch: amd64
+          - goos: linux
+            goarch: amd64
+          - goos: netbsd
+            goarch: amd64
+          - goos: openbsd
+            goarch: amd64
+          - goos: solaris
+            goarch: amd64
+    env:
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+      CGO_ENABLED: '0'
+    defaults:
+      run:
+        # bash -e and pipefail, so a failing go command fails the step.
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Vet
+        run: go vet ./...
+      - name: Build binary
+        run: |
+          mkdir -p "$RUNNER_TEMP/cross-build-bin"
+          go build -o "$RUNNER_TEMP/cross-build-bin/khsier" ./cmd/khsier
+      - name: Compile tests
+        run: |
+          # Capture the list first so a failing go list, or an empty list,
+          # fails the step instead of compiling nothing.
+          pkgs=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...)
+          test -n "$pkgs"
+          # go test -c cannot write several packages at once.
+          mkdir -p "$RUNNER_TEMP/cross-build-tests"
+          for pkg in $pkgs; do
+            go test -c -o "$RUNNER_TEMP/cross-build-tests/$(echo "$pkg" | tr / _).test" "$pkg"
+          done
+
+  cross-build-ios:
+    name: Cross-build (ios/arm64)
+    # ios/arm64 requires external (cgo) linking, so it needs the iOS SDK from
+    # Xcode on a macOS runner; CGO_ENABLED=0 cannot build it.
+    runs-on: macos-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Configure the iOS toolchain
+        run: |
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang=$(xcrun --sdk iphoneos --find clang)
+          {
+            echo "GOOS=ios"
+            echo "GOARCH=arm64"
+            echo "CGO_ENABLED=1"
+            echo "CC=$clang -isysroot $sdk -arch arm64 -miphoneos-version-min=12.0"
+          } >> "$GITHUB_ENV"
+      - name: Vet
+        run: go vet ./...
+      - name: Build binary
+        run: |
+          mkdir -p "$RUNNER_TEMP/cross-build-bin"
+          go build -o "$RUNNER_TEMP/cross-build-bin/khsier" ./cmd/khsier
+      - name: Compile tests
+        run: |
+          pkgs=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...)
+          test -n "$pkgs"
+          mkdir -p "$RUNNER_TEMP/cross-build-tests"
+          for pkg in $pkgs; do
+            go test -c -o "$RUNNER_TEMP/cross-build-tests/$(echo "$pkg" | tr / _).test" "$pkg"
+          done

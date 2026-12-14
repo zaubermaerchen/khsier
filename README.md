@@ -75,8 +75,12 @@ emit `idle` and `resume`.
 `--events-fd N` and `--events-fd=N` select a writable decimal file descriptor
 of at least 3; duplicate specification is rejected. Writable descriptors are
 accepted, including regular files and pipes. The descriptor is borrowed:
-khsier duplicates it internally, closes only that duplicate, and leaves the
-original descriptor and its mode/flags unchanged. Writes remain synchronous;
+khsier duplicates it internally and closes only that duplicate. It sets
+`FD_CLOEXEC` on the duplicate and, once the descriptor is accepted, on the
+descriptor number you passed, so that neither is inherited by a program started
+by the same process; a rejected descriptor is left untouched. The open file
+description and its status flags (such as `O_NONBLOCK`) are never changed.
+Writes remain synchronous;
 blocking descriptors are recommended. A nonblocking descriptor is accepted, but if it is not ready for a
 write, `EAGAIN` (or `EWOULDBLOCK`) is an event-output failure: khsier disables
 later events, continues forwarding data, and returns status 1 without a runtime
@@ -97,6 +101,23 @@ diagnostics always go to stderr. Without `--events-fd`, stderr receives both
 lifecycle events and possible startup diagnostics, so it is not unconditionally
 JSONL. Invalid arguments or an unusable descriptor fail before reading stdin,
 with status 2 and a stderr diagnostic; events never fall back to stderr.
+
+Without `--events-fd`, stderr is a machine interface that carries the lifecycle
+events, with these caveats:
+
+- Before a successful start, stderr receives only a diagnostic and no events.
+  After a successful start, khsier writes only events to stderr and no
+  diagnostics while the stream is processed.
+- Events are written with the `backpressure` profile. A slow or stalled stderr
+  reader slows or stops the data passthrough too.
+- A partial write can leave the last record incomplete, so readers must
+  discard a final line that does not end in a newline.
+- Output from a fatal Go runtime error (a panic, for example) is outside this
+  guarantee, because khsier does not control it.
+
+A pre-start diagnostic is written in a single write, and khsier waits for it for
+at most 200 ms. A closed or stalled stderr therefore cannot keep khsier from
+exiting with status 2, but the diagnostic can be lost in that case.
 
 Every event is one JSON object with exactly these fields:
 
