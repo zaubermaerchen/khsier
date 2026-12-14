@@ -49,8 +49,8 @@ func TestRunDescribeContract(t *testing.T) {
 		"event_output.on_failure.disable_later_events": true, "event_output.on_failure.continue_forwarding": true, "event_output.on_failure.exit_status": float64(1),
 		"eos.guarantees_event_durability": false, "eos.retracted_after_event_fd_close_failure": false,
 		"exit_status.stream.success": float64(0), "exit_status.stream.stdout_epipe": float64(0), "exit_status.stream.input_failure": float64(1), "exit_status.stream.other_stdout_failure": float64(1),
-		"exit_status.stream.event_write_failure": float64(1), "exit_status.stream.event_fd_close_failure": float64(1), "exit_status.stream.startup_failure": float64(1), "exit_status.stream.event_failure_overrides_stdout_epipe": true,
-		"exit_status.describe.success": float64(0), "exit_status.describe.argument_failure": float64(1), "exit_status.describe.output_failure": float64(1),
+		"exit_status.stream.event_write_failure": float64(1), "exit_status.stream.event_fd_close_failure": float64(1), "exit_status.stream.startup_failure": float64(2), "exit_status.stream.event_failure_overrides_stdout_epipe": true,
+		"exit_status.describe.success": float64(0), "exit_status.describe.argument_failure": float64(2), "exit_status.describe.output_epipe": float64(0), "exit_status.describe.output_failure": float64(1),
 	}
 	for path, want := range facts {
 		if got := descriptionField(t, doc, path); !reflect.DeepEqual(got, want) {
@@ -177,7 +177,14 @@ func TestRunDescribeRejectsCombinations(t *testing.T) {
 				var out, diagnostics bytes.Buffer
 				input := newTimedReader(readStep{data: []byte("must not read")})
 				status := runWithEventsOpener(args, input, &out, &diagnostics, describeOpener(t))
-				if status != 1 || input.readCount() != 0 || out.Len() != 0 || !strings.HasPrefix(diagnostics.String(), "khsier: ") || strings.Contains(diagnostics.String(), `"event"`) {
+				if other[0] == "--help" || other[0] == "-h" {
+					// --help takes precedence over every other argument.
+					if status != 0 || input.readCount() != 0 || !strings.HasPrefix(out.String(), "Usage:") || diagnostics.Len() != 0 {
+						t.Fatalf("status=%d reads=%d stdout=%q stderr=%q", status, input.readCount(), out.String(), diagnostics.String())
+					}
+					return
+				}
+				if status != 2 || input.readCount() != 0 || out.Len() != 0 || !strings.HasPrefix(diagnostics.String(), "khsier: ") || strings.Contains(diagnostics.String(), `"event"`) {
 					t.Fatalf("status=%d reads=%d stdout=%q stderr=%q", status, input.readCount(), out.String(), diagnostics.String())
 				}
 			})
@@ -191,7 +198,7 @@ func TestRunDescribeOutputFailure(t *testing.T) {
 		writer  io.Writer
 		message string
 	}{
-		{"EPIPE", errorWriter{syscall.EPIPE}, syscall.EPIPE.Error()}, {"error", errorWriter{errors.New("output unavailable")}, "output unavailable"},
+		{"error", errorWriter{errors.New("output unavailable")}, "output unavailable"},
 		{"short", partialWriter{max: 1}, io.ErrShortWrite.Error()}, {"negative", invalidCountWriter{n: -1}, io.ErrShortWrite.Error()}, {"oversized", invalidCountWriter{n: 1 << 30}, io.ErrShortWrite.Error()},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -202,6 +209,15 @@ func TestRunDescribeOutputFailure(t *testing.T) {
 				t.Fatalf("status=%d reads=%d stderr=%q", status, input.readCount(), diagnostics.String())
 			}
 		})
+	}
+}
+
+func TestRunDescribeDownstreamDisconnectSucceedsSilently(t *testing.T) {
+	var diagnostics bytes.Buffer
+	input := newTimedReader(readStep{data: []byte("must not read")})
+	status := runWithEventsOpener([]string{"--describe"}, input, errorWriter{syscall.EPIPE}, &diagnostics, describeOpener(t))
+	if status != 0 || input.readCount() != 0 || diagnostics.Len() != 0 {
+		t.Fatalf("status=%d reads=%d stderr=%q, want 0 with no diagnostic", status, input.readCount(), diagnostics.String())
 	}
 }
 

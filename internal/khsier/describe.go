@@ -53,8 +53,8 @@ func printDescription(out io.Writer) error {
 		},
 		"eos": map[string]any{"guarantees_event_durability": false, "retracted_after_event_fd_close_failure": false},
 		"exit_status": map[string]any{
-			"stream":   map[string]any{"success": 0, "stdout_epipe": 0, "input_failure": 1, "other_stdout_failure": 1, "event_write_failure": 1, "event_fd_close_failure": 1, "startup_failure": 1, "event_failure_overrides_stdout_epipe": true},
-			"describe": map[string]any{"success": 0, "argument_failure": 1, "output_failure": 1},
+			"stream":   map[string]any{"success": 0, "stdout_epipe": 0, "input_failure": 1, "other_stdout_failure": 1, "event_write_failure": 1, "event_fd_close_failure": 1, "startup_failure": 2, "event_failure_overrides_stdout_epipe": true},
+			"describe": map[string]any{"success": 0, "argument_failure": 2, "output_epipe": 0, "output_failure": 1},
 		},
 	}
 	data, err := json.Marshal(description)

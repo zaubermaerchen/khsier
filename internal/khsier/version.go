@@ -45,6 +45,6 @@ func currentVersion() string {
 	return resolveVersion(version, buildInfo, ok)
 }
 
-func printVersion(out io.Writer) {
-	_, _ = fmt.Fprintf(out, "khsier %s\n", currentVersion())
+func printVersion(out io.Writer) error {
+	return writeChunk(out, []byte(fmt.Sprintf("khsier %s\n", currentVersion())))
 }

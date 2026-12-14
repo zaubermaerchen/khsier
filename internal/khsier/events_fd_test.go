@@ -31,8 +31,8 @@ func TestRejectEventsFDArguments(t *testing.T) {
 		t.Run(strings.Join(args, "_"), func(t *testing.T) {
 			input := newTimedReader(readStep{data: []byte("data")})
 			var output, diagnostics bytes.Buffer
-			if got := Run(args, input, &output, &diagnostics); got != 1 {
-				t.Fatalf("status = %d", got)
+			if got := Run(args, input, &output, &diagnostics); got != 2 {
+				t.Fatalf("status = %d, want 2", got)
 			}
 			if input.readCount() != 0 || output.Len() != 0 || diagnostics.Len() == 0 {
 				t.Fatalf("reads=%d stdout=%q stderr=%q", input.readCount(), output.Bytes(), diagnostics.Bytes())
@@ -45,8 +45,8 @@ func TestRunEventsFDSetupFailure(t *testing.T) {
 	input := newTimedReader(readStep{data: []byte("data")})
 	var output, diagnostics bytes.Buffer
 	opener := func(int) (io.WriteCloser, error) { return nil, errors.New("dup failed") }
-	if got := runWithEventsOpener([]string{"--events-fd=3"}, input, &output, &diagnostics, opener); got != 1 {
-		t.Fatalf("status=%d", got)
+	if got := runWithEventsOpener([]string{"--events-fd=3"}, input, &output, &diagnostics, opener); got != 2 {
+		t.Fatalf("status=%d, want 2", got)
 	}
 	if input.readCount() != 0 || output.Len() != 0 || !strings.Contains(diagnostics.String(), "dup failed") {
 		t.Fatalf("reads=%d stdout=%q stderr=%q", input.readCount(), output.Bytes(), diagnostics.Bytes())

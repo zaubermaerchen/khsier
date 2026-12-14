@@ -2,7 +2,7 @@
 
 package khsier
 
-// This file classifies Windows downstream broken-pipe errors.
+// This file subscribes to SIGPIPE (a no-op on Windows) and classifies broken-pipe errors.
 
 import (
 	"errors"
@@ -11,7 +11,8 @@ import (
 
 const windowsErrorNoData = syscall.Errno(0xe8) // ERROR_NO_DATA (232): the pipe is being closed.
 
-func configureBrokenPipe() func() { return func() {} }
+// SubscribeSIGPIPE does nothing: Windows has no SIGPIPE.
+func SubscribeSIGPIPE() {}
 
 func isBrokenPipe(err error) bool {
 	return errors.Is(err, syscall.EPIPE) ||
