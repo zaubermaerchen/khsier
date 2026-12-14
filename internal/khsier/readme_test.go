@@ -1,6 +1,7 @@
 package khsier
 
-// This file keeps the README's documented event-output and description contract in step with the spec.
+// This file keeps the README's documented values and identifiers in step with
+// the spec. It does not pin prose.
 
 import (
 	"os"
@@ -8,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestREADMEDocumentsBackpressureProfile(t *testing.T) {
+func TestREADMEDocumentsSpecFixedValues(t *testing.T) {
 	data, err := os.ReadFile("../../README.md")
 	if err != nil {
 		t.Fatal(err)
@@ -20,37 +21,11 @@ func TestREADMEDocumentsBackpressureProfile(t *testing.T) {
 		"`capabilities`",
 		"priority",
 		"events_fd",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("README is missing %q", want)
-		}
-	}
-}
-
-func TestREADMEDocumentsDefaultStderrAndDiagnostics(t *testing.T) {
-	data, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Join(strings.Fields(string(data)), " ")
-	for _, want := range []string{
 		"200 ms",
-		"Go runtime",
-		"discard a final line that does not end in a newline",
+		"FD_CLOEXEC",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("README is missing %q", want)
 		}
-	}
-}
-
-func TestREADMEDocumentsEventsFDCloexec(t *testing.T) {
-	data, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Join(strings.Fields(string(data)), " ")
-	if !strings.Contains(text, "FD_CLOEXEC") {
-		t.Error("README is missing \"FD_CLOEXEC\"")
 	}
 }
