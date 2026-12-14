@@ -104,7 +104,16 @@ Every event is one JSON object with exactly these fields:
 {"event":"bos","timestamp":"2026-09-21T00:00:00.123456789Z"}
 ```
 
-Timestamps are UTC RFC3339Nano values. Events are written synchronously. A
+Event output follows the `backpressure` profile of the shared interface
+specification (O2). Events are written synchronously, so while an event write is
+blocked, no new stdin read starts and no data is forwarded until the write
+completes. If an event write fails (for example EPIPE or a partial write),
+khsier writes no later events and data keeps flowing; the exit status is 1 even
+after EOF or a downstream disconnect, and on an endless stream the failure is
+visible only from the final exit status. A partial write can leave the last line incomplete; readers must discard
+a final line that does not end in a newline.
+
+Timestamps are UTC RFC3339Nano values. A
 `bos` or `resume` record is written immediately after the corresponding data is
 observed by stdin and before those same bytes are written to stdout.
 
@@ -184,8 +193,15 @@ exit statuses. `--events-fd` is listed on every platform; its `supported` value
 lets consumers check the binary's capability directly. FD metadata specifies
 a minimum of 3 without advertising a maximum; startup validation still applies.
 
-`schema_version` starts at 1 and is independent of `tool.version`, which
-matches `--version`. Consumers ignore unknown fields and identify options and
+`schema_version` is 2 and is independent of the tool version. The description
+has top-level `name` and `version` fields (`khsier` and the same value as
+`--version`); v0.8.0's `tool` object (`schema_version` 1) is gone. The top-level
+`capabilities` object lists what this build can do: `{"events_fd":
+{"profile": "backpressure"}}` where `--events-fd` is supported, and `{}`
+elsewhere. `event_output.profile` is `backpressure`. In `options`, `--help`
+has `priority: "highest"` and is not `standalone`, because `--help` takes
+precedence over every other argument; `--version` and `--describe` remain
+`standalone`. Consumers ignore unknown fields and identify options and
 events by name. Ordering, whitespace, and exact explanatory wording are not
 contractual. See the [specification](docs/SPEC.md) (in Japanese), section 8, for field definitions and compatibility rules.
 

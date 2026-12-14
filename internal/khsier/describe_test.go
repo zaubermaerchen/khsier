@@ -41,7 +41,7 @@ func TestRunDescribeContract(t *testing.T) {
 		t.Fatalf("second JSON value: %v", err)
 	}
 	facts := map[string]any{
-		"schema_version": float64(1), "tool.name": "khsier", "tool.version": currentVersion(),
+		"schema_version": float64(2), "name": "khsier", "version": currentVersion(), "event_output.profile": "backpressure",
 		"event_record.encoding": "jsonl", "event_record.fields.event.type": "string",
 		"event_record.fields.timestamp.type": "string", "event_record.fields.timestamp.format": "RFC3339Nano", "event_record.fields.timestamp.timezone": "UTC",
 		"stream.byte_preserving": true, "stream.read_ahead": false, "stream.idle_timer_during_stdout_backpressure": false, "stream.zero_byte_read_resets_idle_timer": false,
@@ -93,9 +93,15 @@ func TestRunDescribeContract(t *testing.T) {
 		if option["supported"] != supported || !formsMatch {
 			t.Errorf("option %s=%v", name, option)
 		}
-		if name == "--help" || name == "--version" || name == "--describe" {
+		switch name {
+		case "--version", "--describe":
 			if option["standalone"] != true {
 				t.Errorf("%s not standalone", name)
+			}
+		case "--help":
+			// --help wins over every other argument, so it is not standalone.
+			if _, exists := option["standalone"]; exists || option["priority"] != "highest" {
+				t.Errorf("--help metadata=%v, want priority \"highest\" without standalone", option)
 			}
 		}
 	}
@@ -123,6 +129,32 @@ func TestRunDescribeContract(t *testing.T) {
 		if text, ok := event["description"].(string); !ok || strings.TrimSpace(text) == "" {
 			t.Errorf("%s missing description", name)
 		}
+	}
+}
+
+func TestRunDescribeCapabilities(t *testing.T) {
+	var output, diagnostics bytes.Buffer
+	if Run([]string{"--describe"}, versionPanicReader{}, &output, &diagnostics) != 0 {
+		t.Fatalf("describe failed: %s", diagnostics.String())
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(output.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := doc["tool"]; exists {
+		t.Error("tool must not be present")
+	}
+	capabilities, ok := doc["capabilities"].(map[string]any)
+	if !ok {
+		t.Fatalf("capabilities=%#v is not object", doc["capabilities"])
+	}
+	_, hasEventsFD := capabilities["events_fd"]
+	supported, ok := descriptionByName(t, doc, "options")["--events-fd"]["supported"].(bool)
+	if !ok {
+		t.Fatal("--events-fd supported is not bool")
+	}
+	if hasEventsFD != supported {
+		t.Errorf("capabilities events_fd present=%v, --events-fd supported=%v", hasEventsFD, supported)
 	}
 }
 
@@ -237,13 +269,16 @@ func TestRunDescribeVersion(t *testing.T) {
 		if err := json.Unmarshal(output.Bytes(), &doc); err != nil {
 			t.Fatal(err)
 		}
-		if got := descriptionField(t, doc, "tool.version"); versionOutput.String() != "khsier "+got.(string)+"\n" {
+		if _, exists := doc["tool"]; exists {
+			t.Fatal("tool must not be present")
+		}
+		if got := descriptionField(t, doc, "version"); versionOutput.String() != "khsier "+got.(string)+"\n" {
 			t.Fatalf("version mismatch: %v %s", got, versionOutput.String())
 		}
-		if doc["schema_version"] != float64(1) {
+		if doc["schema_version"] != float64(2) {
 			t.Fatal("release changed schema")
 		}
-		if configured == "" && descriptionField(t, doc, "tool.version") != "devel" {
+		if configured == "" && descriptionField(t, doc, "version") != "devel" {
 			t.Fatal("missing development fallback")
 		}
 	}
