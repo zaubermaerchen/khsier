@@ -138,6 +138,9 @@ func writeChunk(out io.Writer, data []byte) error {
 	return nil
 }
 
+// reportDiagnostic is used only on paths that exit right after (pre-start
+// errors and failed meta-option output), so its bounded write may abandon the
+// diagnostic (SPEC §9).
 func reportDiagnostic(out io.Writer, err error) {
-	_, _ = fmt.Fprintf(out, "khsier: %v\n", err)
+	writeDiagnostic(out, "khsier: %v\n", err)
 }

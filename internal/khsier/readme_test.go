@@ -26,3 +26,20 @@ func TestREADMEDocumentsBackpressureProfile(t *testing.T) {
 		}
 	}
 }
+
+func TestREADMEDocumentsDefaultStderrAndDiagnostics(t *testing.T) {
+	data, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(data)), " ")
+	for _, want := range []string{
+		"200 ms",
+		"Go runtime",
+		"discard a final line that does not end in a newline",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("README is missing %q", want)
+		}
+	}
+}
