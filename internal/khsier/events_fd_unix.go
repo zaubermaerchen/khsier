@@ -39,7 +39,12 @@ func duplicateEventsFD(fd int, dup func(int) (int, error)) (io.WriteCloser, erro
 		_ = unix.Close(owned)
 		return nil, err
 	}
+	// FD_CLOEXEC is a descriptor flag, so it does not reach the caller's
+	// other duplicates or the open file description (shared spec C7, G5). It
+	// is set on the caller's number only after validation succeeds, so a
+	// rejected descriptor is left untouched.
 	unix.CloseOnExec(owned)
+	unix.CloseOnExec(fd)
 	return eventFD(owned), nil
 }
 

@@ -75,8 +75,12 @@ emit `idle` and `resume`.
 `--events-fd N` and `--events-fd=N` select a writable decimal file descriptor
 of at least 3; duplicate specification is rejected. Writable descriptors are
 accepted, including regular files and pipes. The descriptor is borrowed:
-khsier duplicates it internally, closes only that duplicate, and leaves the
-original descriptor and its mode/flags unchanged. Writes remain synchronous;
+khsier duplicates it internally and closes only that duplicate. It sets
+`FD_CLOEXEC` on the duplicate and, once the descriptor is accepted, on the
+descriptor number you passed, so that neither is inherited by a program started
+by the same process; a rejected descriptor is left untouched. The open file
+description and its status flags (such as `O_NONBLOCK`) are never changed.
+Writes remain synchronous;
 blocking descriptors are recommended. A nonblocking descriptor is accepted, but if it is not ready for a
 write, `EAGAIN` (or `EWOULDBLOCK`) is an event-output failure: khsier disables
 later events, continues forwarding data, and returns status 1 without a runtime

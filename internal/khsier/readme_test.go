@@ -43,3 +43,14 @@ func TestREADMEDocumentsDefaultStderrAndDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestREADMEDocumentsEventsFDCloexec(t *testing.T) {
+	data, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(data)), " ")
+	if !strings.Contains(text, "FD_CLOEXEC") {
+		t.Error("README is missing \"FD_CLOEXEC\"")
+	}
+}
