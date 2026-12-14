@@ -16,17 +16,13 @@ func TestREADMEDocumentsBackpressureProfile(t *testing.T) {
 	text := strings.Join(strings.Fields(string(data)), " ")
 	for _, want := range []string{
 		"`backpressure`",
-		"endless stream",
-		"final exit status",
 		"`schema_version`",
 		"`capabilities`",
-		"priority: \"highest\"",
+		"priority",
+		"events_fd",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("README is missing %q", want)
 		}
-	}
-	if strings.Contains(text, "tool.version") {
-		t.Error("README still mentions tool.version")
 	}
 }

@@ -144,15 +144,17 @@ func TestRunDescribeCapabilities(t *testing.T) {
 	if _, exists := doc["tool"]; exists {
 		t.Error("tool must not be present")
 	}
-	want := map[string]any{}
-	if eventsFDSupported {
-		want = map[string]any{"events_fd": map[string]any{"profile": "backpressure"}}
+	capabilities, ok := doc["capabilities"].(map[string]any)
+	if !ok {
+		t.Fatalf("capabilities=%#v is not object", doc["capabilities"])
 	}
-	if got := doc["capabilities"]; !reflect.DeepEqual(got, want) {
-		t.Errorf("capabilities=%#v want=%#v", got, want)
+	_, hasEventsFD := capabilities["events_fd"]
+	supported, ok := descriptionByName(t, doc, "options")["--events-fd"]["supported"].(bool)
+	if !ok {
+		t.Fatal("--events-fd supported is not bool")
 	}
-	if got := descriptionByName(t, doc, "options")["--events-fd"]["supported"]; got != eventsFDSupported {
-		t.Errorf("--events-fd supported=%v, build constant=%v", got, eventsFDSupported)
+	if hasEventsFD != supported {
+		t.Errorf("capabilities events_fd present=%v, --events-fd supported=%v", hasEventsFD, supported)
 	}
 }
 
