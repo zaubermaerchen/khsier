@@ -255,13 +255,9 @@ handling. See the [specification](docs/SPEC.md) (in Japanese), section 11, for d
 
 ## Related pipeline tools
 
-| Tool | Role |
-| --- | --- |
-| [`khsier`](https://github.com/zaubermaerchen/khsier) | Observe flow and stream boundaries |
-| [`pipewisp`](https://github.com/zaubermaerchen/pipewisp) | React to lifecycle transitions with hooks |
-| [`dam`](https://github.com/zaubermaerchen/dam) | Hold flow until release conditions are satisfied |
-| [`outage`](https://github.com/zaubermaerchen/outage) | Cut flow when a condition is triggered |
-| [`sluice`](https://github.com/zaubermaerchen/sluice) | Switch flow between open and closed states |
+`khsier` is one of the [pipeline tools](https://github.com/zaubermaerchen/docs/blob/main/pipeline-tools/README.md),
+small composable tools that make the flow of a Unix pipeline observable and
+controllable. The list of tools and their roles is kept there.
 
 ## Development
 
