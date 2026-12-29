@@ -35,16 +35,29 @@ before retrying. Check the tag target against the workflow commit.
   new version. If only the Homebrew update failed, fix the cause and rerun
   just the failed Homebrew job.
 
+### Build provenance
+
+Pull requests build the seven archives with read-only permissions. On a tag
+push, the attestation job validates the archives and signs their individual
+digests using `SHA256SUMS` as input. Only this job can request an OIDC token
+and write attestations. Publication requires a successful attestation and
+checks the downloaded archives against the same digests before upload.
+If signing fails, inspect the failed step and retry after fixing the cause.
+Never bypass the check by uploading assets manually.
+
 ### Verify the published release
 
-Run this in Bash with the published tag. It checks the immutable flag and
-verifies the release and all eight expected files in a fresh directory.
+Run this in Bash from a trusted checkout containing the annotated release tag.
+Replace `vX.Y.Z` with that tag. The checks verify the immutable release and
+all eight files, then check each archive's provenance against the workflow,
+tag and commit. GitHub covers `SHA256SUMS` in the release attestation.
 
 ```bash
 (
   set -eu
   repo=zaubermaerchen/khsier
   tag=vX.Y.Z
+  commit=$(git rev-parse --verify "refs/tags/$tag^{commit}")
   workdir=$(mktemp -d)
   trap 'rm -rf -- "$workdir"' EXIT
   cd "$workdir"
@@ -60,8 +73,26 @@ verifies the release and all eight expected files in a fresh directory.
   for file in "${files[@]}"; do
     gh release verify-asset "$tag" "$file" --repo "$repo"
   done
+  verify_build() {
+    gh attestation verify "$1" --repo "$repo" \
+      --signer-workflow "$repo/.github/workflows/release.yml" \
+      --source-ref "refs/tags/$tag" --source-digest "$commit"
+  }
+  for archive in "${files[@]:1}"; do
+    verify_build "$archive"
+  done
+
+  cp "${files[1]}" modified.tar.gz
+  printf x >> modified.tar.gz
+  if verify_build modified.tar.gz; then
+    echo "Unexpectedly verified a modified archive" >&2
+    exit 1
+  fi
 )
 ```
+
+For the final check, confirm that the CLI rejected the modified digest.
+A network or authentication error leaves this check inconclusive.
 
 ## Initial setup
 

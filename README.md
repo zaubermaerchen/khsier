@@ -46,6 +46,24 @@ gh release verify "$version" --repo "$repo" &&
 
 If verification fails, stop before extracting the archive.
 
+### Verify build provenance
+
+For releases published with build provenance, verify that the archive came
+from khsier's release workflow at the expected tag. Use a recent GitHub CLI
+and substitute your release tag and archive name.
+
+```sh
+repo=zaubermaerchen/khsier
+version=vX.Y.Z
+archive="khsier_${version}_linux_amd64.tar.gz"
+gh attestation verify "$archive" --repo "$repo" \
+  --signer-workflow "$repo/.github/workflows/release.yml" \
+  --source-ref "refs/tags/$version"
+```
+
+If you know the expected commit, add `--source-digest` followed by its full
+commit SHA. Releases through v0.9.0 have no build provenance.
+
 ### Check the SHA-256 checksum
 
 This check also works for v0.9.0 and earlier releases, which predate immutability.
