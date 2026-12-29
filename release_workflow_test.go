@@ -1,6 +1,6 @@
 package khsier_test
 
-// This file guards the thin release caller's Homebrew automation contract.
+// This file guards release provenance and the Homebrew automation contract.
 
 import (
 	"os"
@@ -12,17 +12,29 @@ import (
 	"testing"
 )
 
-func TestHomebrewReleaseWorkflowContract(t *testing.T) {
+func releaseWorkflow(t *testing.T) string {
+	t.Helper()
 	data, err := os.ReadFile(".github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Windows checkouts can use CRLF without changing the workflow contract.
-	workflow := strings.ReplaceAll(string(data), "\r\n", "\n")
-	job := regexp.MustCompile(`(?ms)^  homebrew:\n(.*?)(?:^  [a-z][a-z_-]*:\n|\z)`).FindStringSubmatch(workflow)
-	if job == nil {
-		t.Fatal("release workflow must call the common Homebrew workflow")
+	return strings.ReplaceAll(string(data), "\r\n", "\n")
+}
+
+func releaseJob(t *testing.T, workflow, name string) string {
+	t.Helper()
+	match := regexp.MustCompile(`(?ms)^  ` + name + `:
+(.*?)(?:^  [a-z][a-z_-]*:
+|\z)`).FindStringSubmatch(workflow)
+	if match == nil {
+		t.Fatalf("missing %s job", name)
 	}
+	return match[1]
+}
+
+func TestHomebrewReleaseWorkflowContract(t *testing.T) {
+	job := releaseJob(t, releaseWorkflow(t), "homebrew")
 	for _, required := range []string{
 		"    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.prepare.outputs.homebrew-eligible == 'true'\n",
 		"    needs:\n      - prepare\n      - release\n",
@@ -32,19 +44,19 @@ func TestHomebrewReleaseWorkflowContract(t *testing.T) {
 		"      app-id: ${{ vars.HOMEBREW_TAP_APP_ID }}\n",
 		"    secrets:\n      app-private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}\n",
 	} {
-		if !strings.Contains(job[1], required) {
+		if !strings.Contains(job, required) {
 			t.Errorf("Homebrew caller missing contract: %q", required)
 		}
 	}
-	pin := regexp.MustCompile(`(?m)^    uses: zaubermaerchen/homebrew-tap/\.github/workflows/update-formula\.yml@(main|[a-f0-9]{40})$`).FindStringSubmatch(job[1])
+	pin := regexp.MustCompile(`(?m)^    uses: zaubermaerchen/homebrew-tap/\.github/workflows/update-formula\.yml@(main|[a-f0-9]{40})$`).FindStringSubmatch(job)
 	if pin == nil {
 		t.Fatal("Homebrew caller must use the tap's common workflow")
 	}
-	if !strings.Contains(job[1], "      automation-ref: "+pin[1]+"\n") {
+	if !strings.Contains(job, "      automation-ref: "+pin[1]+"\n") {
 		t.Error("common workflow and automation checkout must use the same revision")
 	}
 	for _, forbidden := range []string{"always()", "contents: write", "pull-requests: write", "    steps:", "    runs-on:", "secrets: inherit"} {
-		if strings.Contains(job[1], forbidden) {
+		if strings.Contains(job, forbidden) {
 			t.Errorf("Homebrew caller must not include %q", forbidden)
 		}
 	}
@@ -54,11 +66,7 @@ func TestReleasePrepareHomebrewEligibility(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("release preparation runs Bash on Ubuntu")
 	}
-	data, err := os.ReadFile(".github/workflows/release.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	workflow := strings.ReplaceAll(string(data), "\r\n", "\n")
+	workflow := releaseWorkflow(t)
 	if !strings.Contains(workflow, "      homebrew-eligible: ${{ steps.version.outputs.homebrew-eligible }}\n") {
 		t.Error("prepare must expose Homebrew eligibility to downstream jobs")
 	}
@@ -91,4 +99,116 @@ func TestReleasePrepareHomebrewEligibility(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReleaseProvenance(t *testing.T) {
+	workflow := releaseWorkflow(t)
+	attest, release := releaseJob(t, workflow, "attest"), releaseJob(t, workflow, "release")
+	for _, permission := range []string{"id-token: write", "attestations: write"} {
+		if !strings.Contains(attest, permission) || strings.Count(workflow, permission) != 1 {
+			t.Errorf("only the attestation job should grant %s", permission)
+		}
+	}
+	if !strings.Contains(workflow, "\npermissions:\n  contents: read\n") || strings.Count(workflow, "contents: write") != 1 || !strings.Contains(release, "contents: write") {
+		t.Error("PR builds must be read-only and signing must be separate from publication")
+	}
+	for _, name := range []string{"prepare", "test", "build"} {
+		if strings.Contains(releaseJob(t, workflow, name), ": write") {
+			t.Errorf("PR job %s must be read-only", name)
+		}
+	}
+	for _, required := range []string{
+		"    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n",
+		"      - build\n",
+		"uses: actions/attest@",
+		"subject-checksums: release/SHA256SUMS",
+	} {
+		if !strings.Contains(attest, required) {
+			t.Errorf("attestation job missing %q", required)
+		}
+	}
+	if !strings.Contains(release, "      - attest\n") || !strings.Contains(release, "needs.attest.outputs.checksums") ||
+		strings.Contains(attest+release, "continue-on-error: true") || strings.Contains(release, "always()") {
+		t.Error("publication must depend on successful attestation and consume its checksums")
+	}
+	pin := regexp.MustCompile(`uses: actions/[a-z-]+@[a-f0-9]{40} +# v[0-9]`)
+	for _, line := range strings.Split(workflow, "\n") {
+		if strings.Contains(line, "uses: actions/") && !pin.MatchString(line) {
+			t.Errorf("expected action pinned to a commit with a version comment: %s", line)
+		}
+	}
+}
+
+// Exercise the actual Linux runner scripts without signing or publishing.
+func TestReleaseArchiveHandoff(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("release scripts use GNU find and sha256sum on Ubuntu")
+	}
+	workflow := releaseWorkflow(t)
+	step := func(name string) string {
+		t.Helper()
+		_, rest, found := strings.Cut(workflow, "      - name: "+name+"\n")
+		body, _, _ := strings.Cut(rest, "\n      - name:")
+		_, script, ok := strings.Cut(body, "        run: |\n")
+		if !found || !ok {
+			t.Fatalf("missing release script %q", name)
+		}
+		return script
+	}
+	validate := step("Validate archives and create checksums")
+	verify := step("Verify attested archives")
+	dir := t.TempDir()
+	output := filepath.Join(dir, "output")
+	run := func(script, sums string, wantSuccess bool) {
+		t.Helper()
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "VERSION=v1.2.3", "GITHUB_OUTPUT="+output, "CHECKSUMS="+sums)
+		if out, err := cmd.CombinedOutput(); (err == nil) != wantSuccess {
+			t.Fatalf("want success=%t, got %v\n%s", wantSuccess, err, out)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "release"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	var archive string
+	for _, suffix := range []string{
+		"linux_amd64.tar.gz", "linux_arm64.tar.gz", "linux_armv6.tar.gz",
+		"darwin_amd64.tar.gz", "darwin_arm64.tar.gz", "windows_amd64.zip", "windows_arm64.zip",
+	} {
+		archive = "khsier_v1.2.3_" + suffix
+		if !strings.Contains(workflow, `"release/khsier_${VERSION}_`+suffix+`"`) {
+			t.Errorf("publication missing %s", suffix)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "release", archive), []byte(suffix), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(validate, "", true)
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sums := strings.TrimSuffix(strings.TrimPrefix(string(data), "checksums<<EOF\n"), "\nEOF\n")
+	if strings.Count(sums, "\n") != 6 {
+		t.Fatalf("expected seven checksums: %q", sums)
+	}
+	manifest := filepath.Join(dir, "release", "SHA256SUMS")
+	if err := os.Remove(manifest); err != nil {
+		t.Fatal(err)
+	}
+	run(verify, "", false)
+	run(verify, sums, true)
+	path := filepath.Join(dir, "release", archive)
+	if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run(verify, sums, false)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(manifest); err != nil {
+		t.Fatal(err)
+	}
+	run(validate, "", false)
 }
