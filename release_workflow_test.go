@@ -131,10 +131,27 @@ func TestReleaseProvenance(t *testing.T) {
 		strings.Contains(attest+release, "continue-on-error: true") || strings.Contains(release, "always()") {
 		t.Error("publication must depend on successful attestation and consume its checksums")
 	}
-	pin := regexp.MustCompile(`uses: actions/[a-z-]+@[a-f0-9]{40} +# v[0-9]`)
-	for _, line := range strings.Split(workflow, "\n") {
-		if strings.Contains(line, "uses: actions/") && !pin.MatchString(line) {
-			t.Errorf("expected action pinned to a commit with a version comment: %s", line)
+}
+
+func TestReleaseActionPins(t *testing.T) {
+	data, err := os.ReadFile(".github/workflows/actions.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := strings.ReplaceAll(string(data), "\r\n", "\n")
+	_, entries, _ := strings.Cut(lock, "    '.github/workflows/release.yml':\n")
+	entries, _, _ = strings.Cut(entries, "\ndependencies:")
+	commit := regexp.MustCompile(`(?m)^        commit: 'sha1-[a-f0-9]{40}'$`)
+	for _, line := range strings.Split(releaseWorkflow(t), "\n") {
+		_, ref, ok := strings.Cut(line, "uses: actions/")
+		if !ok {
+			continue
+		}
+		key := "'actions/" + ref + "'"
+		_, dep, _ := strings.Cut(lock, "    "+key+":\n")
+		dep, _, _ = strings.Cut(dep, "\n    '")
+		if !strings.Contains(entries, "- "+key) || !commit.MatchString(dep) {
+			t.Errorf("release action %s is missing its commit pin in actions.lock", key)
 		}
 	}
 }
