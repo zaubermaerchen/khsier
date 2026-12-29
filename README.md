@@ -28,6 +28,27 @@ Each release provides seven archives: `linux_amd64`, `linux_arm64`, `linux_armv6
 `darwin_amd64`, `darwin_arm64`, `windows_amd64`, and `windows_arm64`.
 Each archive contains khsier, LICENSE, README, and the reference documentation.
 
+### Verify an immutable release
+
+Release immutability begins with the first release published after v0.9.0. Look for
+the **Immutable** label on GitHub. For a labeled release, use the GitHub CLI
+to verify the release and the files you downloaded before extracting them.
+Replace `vX.Y.Z` and the example archive name with your tag and download.
+
+```sh
+repo=zaubermaerchen/khsier
+version=vX.Y.Z
+archive="khsier_${version}_linux_amd64.tar.gz"
+gh release verify "$version" --repo "$repo" &&
+  gh release verify-asset "$version" "$archive" --repo "$repo" &&
+  gh release verify-asset "$version" SHA256SUMS --repo "$repo"
+```
+
+If verification fails, stop before extracting the archive.
+
+### Check the SHA-256 checksum
+
+This check also works for v0.9.0 and earlier releases, which predate immutability.
 Verify the downloaded archive against the accompanying `SHA256SUMS` before extracting it.
 Replace `vX.Y.Z` with your release tag:
 

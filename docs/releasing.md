@@ -14,6 +14,55 @@ and GitHub App credentials. See the tap's
 [release automation guide](https://github.com/zaubermaerchen/homebrew-tap/blob/main/docs/release-automation.md)
 for the shared contract, App setup, and validation commands.
 
+## Immutable publication and recovery
+
+Keep immutable releases enabled in the repository settings. The publish job
+requires an annotated tag and rejects an existing release. It passes all seven
+validated archives and `SHA256SUMS` to one [`gh release create`](https://cli.github.com/manual/gh_release_create)
+invocation. The CLI creates a draft, uploads the files, then publishes it.
+Publication locks the tag and assets. These steps can fail separately.
+
+If publication fails, inspect the release in GitHub with maintainer access
+before retrying. Check the tag target against the workflow commit.
+
+- **No release** — fix the cause and retry the failed job while its build
+  artifacts are available. If they expired, rerun the full workflow.
+- **Draft** — inspect the uploaded files and confirm that no upload is still
+  running. If the draft belongs to this failed run, discard only that draft,
+  keep the tag, and retry as above. Resolve any unexpected draft with its
+  author first.
+- **Published** — verify the files below. Ship any asset correction under a
+  new version. If only the Homebrew update failed, fix the cause and rerun
+  just the failed Homebrew job.
+
+### Verify the published release
+
+Run this in Bash with the published tag. It checks the immutable flag and
+verifies the release and all eight expected files in a fresh directory.
+
+```bash
+(
+  set -eu
+  repo=zaubermaerchen/khsier
+  tag=vX.Y.Z
+  workdir=$(mktemp -d)
+  trap 'rm -rf -- "$workdir"' EXIT
+  cd "$workdir"
+  gh api "repos/$repo/releases/tags/$tag" --jq .immutable | grep -qx true
+  gh release verify "$tag" --repo "$repo"
+  gh release download "$tag" --repo "$repo"
+  files=(
+    SHA256SUMS
+    "khsier_${tag}_linux_"{amd64,arm64,armv6}.tar.gz
+    "khsier_${tag}_darwin_"{amd64,arm64}.tar.gz
+    "khsier_${tag}_windows_"{amd64,arm64}.zip
+  )
+  for file in "${files[@]}"; do
+    gh release verify-asset "$tag" "$file" --repo "$repo"
+  done
+)
+```
+
 ## Initial setup
 
 1. Deploy and validate the common workflow in `homebrew-tap` first. Do not enable
